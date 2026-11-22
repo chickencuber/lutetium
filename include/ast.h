@@ -24,7 +24,11 @@ void free_scope(Scope*);
     X("u64", TYPE_U64)                                                         \
     X("u128", TYPE_U128)                                                       \
     X("cstr", TYPE_CSTR)                                                       \
-    X("bool", TYPE_BOOL)
+    X("bool", TYPE_BOOL)                                                       \
+    X("f16", TYPE_F16)                                                         \
+    X("f32", TYPE_F32)                                                         \
+    X("f64", TYPE_F64)                                                         \
+    X("f128", TYPE_F128)
 
 #define ENUM(_, t) t,
 typedef enum TypeKind { TYPE_KIND(ENUM) } TypeKind;
@@ -126,6 +130,7 @@ typedef enum { FN_CONV_KIND(ENUM) } FnConv;
 typedef struct Type Type;
 typedef struct Parameter Parameter;
 struct Parameter {
+    size_t line, col;
     String name;
     Type* type;
 };
@@ -133,6 +138,7 @@ typedef DA(Parameter) ParameterList;
 struct Type {
     Allocator* alloc;
     TypeKind kind;
+    size_t line, col;
     union {
         struct {
             Type* child;
@@ -145,6 +151,7 @@ struct Type {
         } function;
         struct {
             String name;
+            String* mangled;
         } user_defined;
     } data;
 };
@@ -152,29 +159,39 @@ struct Type {
 #define CONV "%s"
 #define FMTCONV(p) FN_CONV_NAMES[p]
 
+#define ASTF "%s"
+#define FMTAST(p) AST_NAMES[p]
+
 #define ENUM(k, _) k,
 static const char* TYPEKIND[] = {TYPE_KIND(ENUM)};
 #undef ENUM
 
-typedef enum ASTKind {
-    AST_FUNCTION,
-    AST_FUNCTION_DECL,
-    AST_RETURN,
-    AST_INT_LITERAL,
-    AST_STR_LITERAL,
-    AST_BOOL_LIT,
-    AST_EXPR_STMT,
-    AST_BLOCK,
-    AST_IDENT,
-    AST_FUNCTION_CALL,
-    AST_VARIABLE_DECLARATION,
-    AST_IF,
-    AST_WHILE,
-    AST_BINOP,
-    AST_UNOP,
-    AST_STRUCT,
-    AST_STRUCT_INIT,
-} ASTKind;
+#define ASTKIND(X)                                                             \
+    X("FUNCTION", AST_FUNCTION)                                                \
+    X("FUNCTION_DECL", AST_FUNCTION_DECL)                                      \
+    X("RETURN", AST_RETURN)                                                    \
+    X("INT_LITERAL", AST_INT_LITERAL)                                          \
+    X("STR_LITERAL", AST_STR_LITERAL)                                          \
+    X("BOOL_LIT", AST_BOOL_LIT)                                                \
+    X("EXPR_STMT", AST_EXPR_STMT)                                              \
+    X("BLOCK", AST_BLOCK)                                                      \
+    X("IDENT", AST_IDENT)                                                      \
+    X("FUNCTION_CALL", AST_FUNCTION_CALL)                                      \
+    X("VARIABLE_DECLARATION", AST_VARIABLE_DECLARATION)                        \
+    X("IF", AST_IF)                                                            \
+    X("WHILE", AST_WHILE)                                                      \
+    X("BINOP", AST_BINOP)                                                      \
+    X("UNOP", AST_UNOP)                                                        \
+    X("STRUCT", AST_STRUCT)                                                    \
+    X("STRUCT_INIT", AST_STRUCT_INIT)
+
+#define ENUM(_, kind) kind,
+typedef enum ASTKind { ASTKIND(ENUM) } ASTKind;
+#undef ENUM
+
+#define ENUM(name, _) name,
+static const char* AST_NAMES[] = {ASTKIND(ENUM)};
+#undef ENUM
 
 #define ENUM(name, _) name,
 static const char* FN_CONV_NAMES[] = {FN_CONV_KIND(ENUM)};
@@ -195,7 +212,7 @@ struct AST {
     union {
         struct {
             String name;
-            StructInitializerFields* fields; //if NULL 0 initialize
+            StructInitializerFields* fields; // if NULL 0 initialize
         } struct_init;
         struct {
             String name;

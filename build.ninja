@@ -1,9 +1,13 @@
-cc = gcc
-shared-cflags = -std=gnu23 -Wall -Wextra -Wconversion -Wshadow -Wformat=2 -Iinclude -Wno-unused-variable
-cflags = $shared-cflags -O2
-dev-cflags = $shared-cflags -g3 -O0 -fsanitize=address,undefined -fno-omit-frame-pointer -DDEBUG=1
 
-shared-ldflags = -lgccjit
+LLVM_CFLAGS = $$(llvm-config --cflags)
+LLVM_LDFLAGS = $$(llvm-config --ldflags --libs core native --system-libs)
+
+cc = gcc
+shared-cflags = -std=gnu23 -Wall -Wextra -Wconversion -Wshadow -Wformat=2 -Iinclude -Wno-unused-variable $LLVM_CFLAGS
+cflags = $shared-cflags -O2
+dev-cflags = $shared-cflags -g3 -O0 -fsanitize=address,undefined -fno-omit-frame-pointer -DDEBUG=1 
+
+shared-ldflags = $LLVM_LDFLAGS
 ldflags = $shared-ldflags
 dev-ldflags = $shared-ldflags -fsanitize=address,undefined
 
@@ -20,7 +24,7 @@ rule clean
 rule run
     command = LSAN_OPTIONS=suppressions=lsan.supp:print_suppressions=0 $in $$RUN_ARGS
 rule run-gf2
-    command = LSAN_OPTIONS=suppressions=lsan.supp:print_suppressions=0 gf2 $in $$RUN_ARGS
+    command = LSAN_OPTIONS=suppressions=lsan.supp:print_suppressions=0 gf2 --args $in $$RUN_ARGS
 
 build build/: mkdir
 build build/release: mkdir || build/

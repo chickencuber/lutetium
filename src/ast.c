@@ -338,6 +338,7 @@ Type parse_type(Allocator* alloc, Lexer* lex) {
     Token token = getToken(lex);
     Type type = {
         .alloc = alloc,
+        SETPOS(&token),
     };
     if (token.kind == TOKEN_IDENT) {
         fa_foreach(d, BUILTIN_TYPES) {
@@ -414,11 +415,15 @@ ParameterList parse_params(Allocator* alloc, Lexer* lex, bool* variadic,
 
         Token ident = getToken(lex);
         String name = {0};
+        Pos p;
+        bool setp = false;
 
         if (ident.kind == TOKEN_IDENT &&
             optional_token(TOKEN_COLON, lex, NULL)) {
             name = string_clone(&ident.data, alloc);
+            p = ASPOS(&ident);
             freeToken(&ident);
+            setp = true;
         } else {
             assert(optional_name,
                    "expected parameter name followed by ':' at " POS "\n",
@@ -429,11 +434,11 @@ ParameterList parse_params(Allocator* alloc, Lexer* lex, bool* variadic,
 
         Type* type = ALLOC(alloc, sizeof(Type));
         *type = parse_type(alloc, lex);
+        if (!setp)
+            p = ASPOS(type);
 
-        da_append(&params, ((Parameter){
-                               .name = name,
-                               .type = type,
-                           }));
+        da_append(&params,
+                  ((Parameter){.name = name, .type = type, SETPOS(&p)}));
 
         if (!optional_token(TOKEN_COMMA, lex, NULL))
             break;
@@ -454,17 +459,15 @@ ParameterList parse_struct_fields(Allocator* alloc, Lexer* lex) {
                FMTPOS(&ident));
 
         String name = string_clone(&ident.data, alloc);
-        freeToken(&ident);
 
         consume_required(TOKEN_COLON, lex);
 
         Type* type = ALLOC(alloc, sizeof(Type));
         *type = parse_type(alloc, lex);
 
-        da_append(&fields, ((Parameter){
-                               .name = name,
-                               .type = type,
-                           }));
+        da_append(&fields,
+                  ((Parameter){.name = name, .type = type, SETPOS(&ident)}));
+        freeToken(&ident);
 
         consume_required(TOKEN_SEMI, lex);
     }
@@ -1012,6 +1015,10 @@ void type_free(Type* type) {
         break;
     case TYPE_USER_DEFINED:
         da_free(&type->data.user_defined.name);
+        if (type->data.user_defined.mangled != NULL) {
+            da_free(type->data.user_defined.mangled);
+            FREE(type->alloc, type->data.user_defined.mangled);
+        }
         break;
     default:
         break;

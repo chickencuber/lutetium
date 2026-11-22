@@ -1,8 +1,6 @@
 extern C fn printf(cstr, ...);
 
-fn add(i: i32*) {
-    *i = *i + 1;
-}
+fn add(i: i32*) *i = *i + 1;
 
 fn main() -> i32 {
     let i = 0;

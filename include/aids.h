@@ -1,8 +1,10 @@
-// this is temporary
+// TASK(20261121-183008-366-n6-670f7758): make this compile without error when
+// its -Wpedantic
 #pragma GCC system_header
 #ifndef AIDS
 #define AIDS
 
+#include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -76,7 +78,8 @@ IMPORT extern Allocator DEFAULT_ALLOCATOR;
         exit(1);                                                               \
     } while (0)
 
-#define unreachable() panic("unreachable at %s:%d", __FILE__, __LINE__)
+#define unreachable() panic("unreachable at %s:%d\n", __FILE__, __LINE__)
+#define todo() panic("todo at %s:%d\n", __FILE__, __LINE__)
 
 #define assert(c, ...)                                                         \
     do {                                                                       \
@@ -424,7 +427,6 @@ IMPORT ScratchAllocator scratch_create(Allocator*);
 
 typedef DA(char) String;
 typedef SLICE(char) Str;
-
 /* String */
 IMPORT bool string_compare(String, String);
 IMPORT bool string_compare_cstr(String, const char*);
@@ -436,6 +438,10 @@ IMPORT char* from_string(String*, Allocator*);
 IMPORT void append_char(String*, char);
 IMPORT void append_cstr(String*, char*);
 IMPORT void append_string(String*, String*);
+IMPORT void string_appendf(String* str, const char* fmt, ...)
+    __attribute__((format(printf, 2, 3)));
+IMPORT void string_vappendf(String* str, const char* fmt, va_list args)
+    __attribute__((format(printf, 2, 0)));
 
 /* Str construction */
 IMPORT Str str_from_cstr(const char*);
@@ -463,6 +469,24 @@ IMPORT bool str_split_once(Str, char, Str*, Str*);
 /* Str conversion */
 IMPORT char* str_to_cstr(Str, Allocator*);
 IMPORT String str_to_string(Str, Allocator*);
+
+/* ------------------------------------------------------------------------- */
+/* CommandBuilder                                                            */
+/* ------------------------------------------------------------------------- */
+typedef struct {
+    const char* program;
+    DA(Str) args;
+    Allocator* alloc;
+} CommandBuilder;
+
+IMPORT CommandBuilder command_create(Allocator* alloc, const char* program);
+IMPORT void command_arg(CommandBuilder* cmd, Str arg);
+IMPORT void command_arg_cstr(CommandBuilder* cmd, const char* arg);
+IMPORT void command_clear(CommandBuilder* cmd);
+IMPORT void command_destroy(CommandBuilder* cmd);
+
+IMPORT String command_string(CommandBuilder* cmd, Allocator* alloc);
+IMPORT int command_run(CommandBuilder* cmd);
 
 /* ------------------------------------------------------------------------- */
 /* Hash maps                                                                 */
@@ -710,7 +734,6 @@ IMPORT bool hm_equals_int(int, int);
         sprintf(__txt, text, ##__VA_ARGS__);                                   \
         __txt;                                                                 \
     })
-
 #endif /* AIDS */
 
 #ifdef AIDS_IMPLEMENTATION
@@ -890,6 +913,32 @@ EXPORT void append_string(String* str, String* val) {
     da_reserve(str, str->len + val->len);
     memcpy(str->data + str->len, val->data, val->len);
     str->len += val->len;
+}
+
+
+EXPORT void string_vappendf(String* str, const char* fmt, va_list args) {
+    va_list copy;
+    va_copy(copy, args);
+
+    int len = vsnprintf(NULL, 0, fmt, copy);
+    va_end(copy);
+
+    if (len < 0)
+        return;
+
+    size_t old_len = str->len;
+    da_reserve(str, old_len + (size_t)len + 1);
+
+    vsnprintf(str->data + old_len, (size_t)len + 1, fmt, args);
+
+    str->len += (size_t)len;
+}
+
+EXPORT void string_appendf(String* str, const char* fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    string_vappendf(str, fmt, args);
+    va_end(args);
 }
 
 EXPORT bool string_compare(String a, String b) {
@@ -1113,8 +1162,7 @@ EXPORT bool hm_equals_int(int a, int b) { return a == b; }
 
 /* Each allocation reserves an aligned header containing its requested size. */
 static size_t allocator_header_units(void) {
-    return (sizeof(size_t) + sizeof(max_align_t) - 1) /
-           sizeof(max_align_t);
+    return (sizeof(size_t) + sizeof(max_align_t) - 1) / sizeof(max_align_t);
 }
 
 static bool allocator_allocation_units(size_t size, size_t* units) {
@@ -1228,8 +1276,7 @@ void* scratch_alloc_i(ScratchAllocator* self, size_t size) {
     if (units > SIZE_MAX / sizeof(max_align_t))
         return NULL;
 
-    if (self->last == NULL ||
-        self->last->offset > self->last->cap ||
+    if (self->last == NULL || self->last->offset > self->last->cap ||
         units > self->last->cap - self->last->offset) {
         Region* region = ALLOC(self->allocator, sizeof(Region));
         if (!region)
@@ -1239,8 +1286,8 @@ void* scratch_alloc_i(ScratchAllocator* self, size_t size) {
         region->offset = 0;
         region->cap = units > default_cap ? units : default_cap;
         region->next = NULL;
-        region->data = ALLOC(self->allocator,
-                             region->cap * sizeof(max_align_t));
+        region->data =
+            ALLOC(self->allocator, region->cap * sizeof(max_align_t));
 
         if (!region->data) {
             FREE(self->allocator, region);
@@ -1324,6 +1371,90 @@ EXPORT void scratch_destroy(ScratchAllocator* self) {
 
     self->first = NULL;
     self->last = NULL;
+}
+
+EXPORT CommandBuilder command_create(Allocator* alloc, const char* program) {
+    CommandBuilder cmd = {
+        .program = program,
+        .alloc = alloc,
+    };
+
+    da_init(&cmd.args, alloc);
+    return cmd;
+}
+
+EXPORT void command_arg(CommandBuilder* cmd, Str arg) {
+    da_append(&cmd->args, arg);
+}
+
+EXPORT void command_arg_cstr(CommandBuilder* cmd, const char* arg) {
+    command_arg(cmd, str_from_cstr(arg));
+}
+
+EXPORT void command_clear(CommandBuilder* cmd) { cmd->args.len = 0; }
+
+EXPORT void command_destroy(CommandBuilder* cmd) {
+    da_free(&cmd->args);
+    cmd->program = NULL;
+    cmd->alloc = NULL;
+}
+static void command_append_quoted(String* out, Str arg) {
+    append_cstr(out, "'");
+
+    for (size_t i = 0; i < arg.len; i++) {
+        if (arg.data[i] == '\'') {
+            append_cstr(out, "'\\''");
+        } else {
+            da_append(out, arg.data[i]);
+        }
+    }
+
+    append_cstr(out, "'");
+}
+
+EXPORT String command_string(CommandBuilder* cmd, Allocator* alloc) {
+    String out = string_create(alloc);
+
+    command_append_quoted(&out, str_from_cstr(cmd->program));
+
+    for (size_t i = 0; i < cmd->args.len; i++) {
+        append_cstr(&out, " ");
+        command_append_quoted(&out, cmd->args.data[i]);
+    }
+
+    return out;
+}
+
+#ifndef _WIN32
+#include <sys/wait.h>
+#endif
+
+EXPORT int command_run(CommandBuilder* cmd) {
+    String str = command_string(cmd, cmd->alloc);
+    char* s = from_string(&str, cmd->alloc);
+
+#ifndef AIDS_SILENT_COMMAND
+    printf("running '%s'\n", s);
+#endif
+    int result = system(s);
+
+    FREE(cmd->alloc, s);
+    da_free(&str);
+
+    if (result == -1)
+        return -1;
+
+#ifdef _WIN32
+    return result;
+#else
+    if (WIFEXITED(result))
+        return WEXITSTATUS(result);
+
+    if (WIFSIGNALED(result))
+        return 128 + WTERMSIG(result);
+
+    return -1;
+#endif
 }
 #endif /* AIDS_IMPLEMENTATION_H */
 #endif /* AIDS_IMPLEMENTATION */
