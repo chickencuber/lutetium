@@ -145,7 +145,7 @@ Type* type_clone(Allocator* alloc, const Type* type) {
     case TYPE_USER_DEFINED:
         String other = type->data.user_defined.name;
         String* mangled = type->data.user_defined.mangled;
-        if(mangled != NULL) {
+        if (mangled != NULL) {
             String* new = new_string(alloc);
             append_string(new, mangled);
             clone->data.user_defined.mangled = new;
@@ -453,7 +453,7 @@ void type_valid(Scope* scope, Type* type) {
         //  exists
         UserDefined* ty =
             get_type(scope, type->data.user_defined.name, ASPOS(type));
-        if(ty->mangled != NULL) {
+        if (ty->mangled != NULL) {
             String* s = new_string(type->alloc);
             append_string(s, ty->mangled);
             type->data.user_defined.mangled = s;
@@ -951,10 +951,117 @@ void sa_stmt(Allocator* alloc, AST* ast, Scope* scope) {
     }
 }
 
-void analyze(AST* ast, const char* modname) {
+void analyze(AST* ast, const char* modname, bool gen_main) {
     assert(ast->kind == AST_BLOCK && ast->data.block.toplevel,
            "expected to be a top level statement\n");
+
     Allocator* alloc = ast->alloc;
     Scope* scope = ast->data.block.scope = create_scope(alloc, NULL, modname);
+
     sa_block(alloc, ast, scope);
+
+    if (!gen_main)
+        return;
+
+    String name = string_create(alloc);
+    append_cstr(&name, "main");
+
+    Symbol* sym = get_symbol(scope, name, (Pos){});
+
+    assert(sym->type->kind == TYPE_FUNCTION,
+           "main is not a function at " POS "\n", FMTPOS(sym->type));
+
+    assert(sym->type->data.function.params.len == 0,
+           "main must take no arguments at " POS "\n", FMTPOS(sym->type));
+
+    Type* return_ty = type_clone(alloc, sym->type->data.function.return_type);
+
+    // Create the generated function
+    AST* mainfn = ALLOC(alloc, sizeof(AST));
+    *mainfn = (AST) {
+        .alloc = alloc,
+        .kind = AST_FUNCTION,
+        .line = 0,
+        .col = 0,
+        .data.function = {
+            .name = string_create(alloc),
+            .return_type = return_ty,
+            .params = {0},
+            .scope = append_scope(scope),
+        },
+    };
+
+    auto fn = &mainfn->data.function;
+    append_cstr(&fn->name, ".lut.main");
+
+    da_init(&fn->params, alloc);
+    fn->scope->returnd_type = type_clone(alloc, return_ty);
+
+    // Register generated function in the parent scope
+    String* mangled = new_string(alloc);
+    mangle_name(scope, mangled);
+    append_string(mangled, &fn->name);
+
+    Symbol* generated = add_symbol(scope, fn->name, mangled, (Pos){});
+    generated->type = new_type(alloc, TYPE_FUNCTION);
+
+    generated->type->data.function = (typeof(generated->type->data.function)){
+        .return_type = type_clone(alloc, return_ty),
+        .params = {0},
+        .va_args = false,
+        .conv = CONV_LUT,
+    };
+
+    da_init(&generated->type->data.function.params, alloc);
+
+    // Create function body
+    fn->body = ALLOC(alloc, sizeof(AST));
+    *fn->body = (AST) {
+        .alloc = alloc,
+        .kind = AST_BLOCK,
+        .line = 0,
+        .col = 0,
+        .data.block = {
+            .scope = append_scope(fn->scope),
+            .statements = {0},
+            .toplevel = false,
+        },
+    };
+
+    da_init(&fn->body->data.block.statements, alloc);
+
+    // Create main() call
+    AST* call = ALLOC(alloc, sizeof(AST));
+    *call = (AST) {
+        .alloc = alloc,
+        .kind = AST_FUNCTION_CALL,
+        .line = 0,
+        .col = 0,
+        .type = type_clone(alloc, return_ty),
+        .data.function_call = {
+            .name = string_clone(&name, alloc),
+            .args = {0},
+        },
+    };
+
+    da_init(&call->data.function_call.args, alloc);
+
+    // Create return statement
+    AST* ret = ALLOC(alloc, sizeof(AST));
+    *ret = (AST) {
+        .alloc = alloc,
+        .kind = AST_RETURN,
+        .line = 0,
+        .col = 0,
+        .type = type_clone(alloc, return_ty),
+        .data.return_stmt = {
+            .value = call,
+        },
+    };
+
+    da_append(&fn->body->data.block.statements, ret);
+
+    // Append generated function to the AST
+    da_append(&ast->data.block.statements, mainfn);
+    da_free(&name);
 }

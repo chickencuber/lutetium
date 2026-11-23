@@ -816,6 +816,13 @@ void type_display(Type* type) {
     }
 }
 
+bool includes_char(String* s, char c) {
+    da_foreach(cc, s) {
+        if(*cc == c) return true;
+    }
+    return false;
+}
+
 void ast_display_i(AST* ast, size_t depth) {
     if (ast == NULL)
         return;
@@ -892,7 +899,6 @@ void ast_display_i(AST* ast, size_t depth) {
 
         ast_display_i(ast->data.var_decl.val, depth + 1);
         break;
-
     case AST_FUNCTION_CALL:
         printf("Function Call: " STRING ": " POS "\n",
                FMTSTRING(&ast->data.function_call.name), FMTPOS(ast));
@@ -901,7 +907,6 @@ void ast_display_i(AST* ast, size_t depth) {
             ast_display_i(*expr, depth + 1);
         }
         break;
-
     case AST_FUNCTION:
         printf("Function: " STRING "(", FMTSTRING(&ast->data.function.name));
 
@@ -915,6 +920,9 @@ void ast_display_i(AST* ast, size_t depth) {
 
         printf(") -> ");
         type_display(ast->data.function.return_type);
+        if(includes_char(&ast->data.function.name, '.')) {
+            printf(" /* auto generated */ ");
+        }
         printf(": " POS "\n", FMTPOS(ast));
 
         ast_display_i(ast->data.function.body, depth + 1);

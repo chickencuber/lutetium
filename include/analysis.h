@@ -37,6 +37,6 @@ struct Scope {
     Type* returnd_type; //nullable owned
 };
 
-void analyze(AST*, const char*);
+void analyze(AST*, const char*, bool);
 Symbol* get_symbol(Scope* scope, String name, Pos pos);
 UserDefined* get_type(Scope* scope, String name, Pos pos);

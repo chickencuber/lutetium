@@ -62,12 +62,12 @@ int main(int argc, char** argv) {
     freeLexer(&lexer);
     fclose(fd);
 
-    analyze(ast, "main");
+    analyze(ast, "main", true);
 
     if (*dump_ast)
         ast_display(ast);
 
-    // compile_to_file(ast, output, true);
+    compile_to_file(ast, output);
     FREE(&DEFAULT_ALLOCATOR, output);
     ast_free(ast);
     freeArgParser(parser);
