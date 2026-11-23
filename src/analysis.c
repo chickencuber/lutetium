@@ -1005,11 +1005,8 @@ void analyze(AST* ast, const char* modname, bool gen_main) {
     fn->scope->returnd_type = type_clone(alloc, return_ty);
 
     // Register generated function in the parent scope
-    String* mangled = new_string(alloc);
-    mangle_name(scope, mangled);
-    append_string(mangled, &fn->name);
 
-    Symbol* generated = add_symbol(scope, fn->name, mangled, (Pos){});
+    Symbol* generated = add_symbol(scope, fn->name, NULL, (Pos){});
     generated->type = new_type(alloc, TYPE_FUNCTION);
 
     generated->type->data.function = (typeof(generated->type->data.function)){
