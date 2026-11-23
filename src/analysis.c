@@ -88,16 +88,20 @@ void free_scope(Scope* scope) {
 
     hm_free_call(&scope->symbols, d, {
         da_free(&d->key);
-        da_free(d->value.mangled);
-        FREE(scope->alloc, d->value.mangled);
+        if (d->value.mangled != NULL) {
+            da_free(d->value.mangled);
+            FREE(scope->alloc, d->value.mangled);
+        }
 
         type_free(d->value.type);
     });
 
     hm_free_call(&scope->types, d, {
         da_free(&d->key);
-        da_free(d->value.mangled);
-        FREE(scope->alloc, d->value.mangled);
+        if (d->value.mangled != NULL) {
+            da_free(d->value.mangled);
+            FREE(scope->alloc, d->value.mangled);
+        }
     });
 
     FREE(scope->alloc, scope);
@@ -495,7 +499,9 @@ void sa_fn_decl(Allocator* alloc, AST* ast, Scope* scope) {
         if (fn->symbol.len > 0) {
             append_string(mangled, &fn->symbol);
         } else {
-            append_string(mangled, &fn->name);
+            da_free(mangled);
+            FREE(alloc, mangled);
+            mangled = NULL;
         }
     } else {
         mangle_name(scope, mangled);
@@ -978,17 +984,18 @@ void analyze(AST* ast, const char* modname, bool gen_main) {
 
     // Create the generated function
     AST* mainfn = ALLOC(alloc, sizeof(AST));
-    *mainfn = (AST) {
+    *mainfn = (AST){
         .alloc = alloc,
         .kind = AST_FUNCTION,
         .line = 0,
         .col = 0,
-        .data.function = {
-            .name = string_create(alloc),
-            .return_type = return_ty,
-            .params = {0},
-            .scope = append_scope(scope),
-        },
+        .data.function =
+            {
+                .name = string_create(alloc),
+                .return_type = return_ty,
+                .params = {0},
+                .scope = append_scope(scope),
+            },
     };
 
     auto fn = &mainfn->data.function;
@@ -1016,47 +1023,50 @@ void analyze(AST* ast, const char* modname, bool gen_main) {
 
     // Create function body
     fn->body = ALLOC(alloc, sizeof(AST));
-    *fn->body = (AST) {
+    *fn->body = (AST){
         .alloc = alloc,
         .kind = AST_BLOCK,
         .line = 0,
         .col = 0,
-        .data.block = {
-            .scope = append_scope(fn->scope),
-            .statements = {0},
-            .toplevel = false,
-        },
+        .data.block =
+            {
+                .scope = append_scope(fn->scope),
+                .statements = {0},
+                .toplevel = false,
+            },
     };
 
     da_init(&fn->body->data.block.statements, alloc);
 
     // Create main() call
     AST* call = ALLOC(alloc, sizeof(AST));
-    *call = (AST) {
+    *call = (AST){
         .alloc = alloc,
         .kind = AST_FUNCTION_CALL,
         .line = 0,
         .col = 0,
         .type = type_clone(alloc, return_ty),
-        .data.function_call = {
-            .name = string_clone(&name, alloc),
-            .args = {0},
-        },
+        .data.function_call =
+            {
+                .name = string_clone(&name, alloc),
+                .args = {0},
+            },
     };
 
     da_init(&call->data.function_call.args, alloc);
 
     // Create return statement
     AST* ret = ALLOC(alloc, sizeof(AST));
-    *ret = (AST) {
+    *ret = (AST){
         .alloc = alloc,
         .kind = AST_RETURN,
         .line = 0,
         .col = 0,
         .type = type_clone(alloc, return_ty),
-        .data.return_stmt = {
-            .value = call,
-        },
+        .data.return_stmt =
+            {
+                .value = call,
+            },
     };
 
     da_append(&fn->body->data.block.statements, ret);
