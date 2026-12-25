@@ -15,16 +15,16 @@ if [[ -z "$1" ]]; then
     exit
 fi
 
-target="run"
+target=""
 dump=""
 if [[ "$2" == "dev" ]]; then
-    target="run-dev"
+    target="-c debug"
     dump="-a"
 fi
 
-export RUN_ARGS="./examples/$1.lut -o test.o $dump"
+RUN_ARGS="./examples/$1.lut -o test.o $dump"
 
-ninja "$target" || exit
+yabs run $target -- $RUN_ARGS
 
 echo "--------------------"
 echo "linking"

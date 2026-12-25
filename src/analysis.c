@@ -5,6 +5,8 @@
 
 #include <stdint.h>
 
+#define DELIM "."
+
 typedef enum {
     SIGN_ANY,
     SIGN_SIGNED,
@@ -410,14 +412,14 @@ Scope* append_scope(Scope* scope) {
  */
 void mangle_name(Scope* scope, String* str) {
     if (scope == NULL) {
-        append_cstr(str, "lut.");
+        append_cstr(str, "lut"DELIM);
         return;
     }
     mangle_name(scope->parent, str);
     if (scope->parent == NULL)
-        string_appendf(str, "%s.", (const char*)(void*)scope->idx);
+        string_appendf(str, "%s"DELIM, (const char*)(void*)scope->idx);
     else
-        string_appendf(str, "%zu.", scope->idx);
+        string_appendf(str, "%zu"DELIM, scope->idx);
 }
 
 void type_valid(Scope* scope, Type* type) {
