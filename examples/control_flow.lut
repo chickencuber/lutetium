@@ -1,0 +1,14 @@
+extern C fn printf(cstr, ...); 
+
+fn test() {
+    if false {
+        printf("hello\n");
+    } else{
+        printf("world\n");
+    }
+}
+
+fn main() -> i32 {
+    test();
+    return 0;
+}

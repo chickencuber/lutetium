@@ -174,8 +174,6 @@ bool type_is_integer(TypeKind kind) {
     case TYPE_U16:
     case TYPE_U32:
     case TYPE_U64:
-    case TYPE_I128:
-    case TYPE_U128:
         return true;
 
     default:
@@ -200,11 +198,6 @@ unsigned integer_width(TypeKind kind) {
     case TYPE_I64:
     case TYPE_U64:
         return 64;
-
-    case TYPE_I128:
-    case TYPE_U128:
-        return 128;
-
     default:
         return 0;
     }
@@ -212,15 +205,10 @@ unsigned integer_width(TypeKind kind) {
 
 unsigned float_width(TypeKind kind) {
     switch (kind) {
-    case TYPE_F16:
-        return 16;
     case TYPE_F32:
         return 32;
     case TYPE_F64:
         return 64;
-    case TYPE_F128:
-        return 128;
-
     default:
         return 0;
     }
@@ -228,10 +216,8 @@ unsigned float_width(TypeKind kind) {
 
 bool is_float(TypeKind kind) {
     switch (kind) {
-    case TYPE_F16:
     case TYPE_F32:
     case TYPE_F64:
-    case TYPE_F128:
         return true;
     default:
         return false;
@@ -244,11 +230,8 @@ bool is_signed(TypeKind kind) {
     case TYPE_I16:
     case TYPE_I32:
     case TYPE_I64:
-    case TYPE_I128:
-    case TYPE_F16:
     case TYPE_F32:
     case TYPE_F64:
-    case TYPE_F128:
         return true;
 
     default:
@@ -266,9 +249,6 @@ bool integer_fits(u128 value, TypeKind kind) {
         return value <= INT32_MAX;
     case TYPE_I64:
         return value <= INT64_MAX;
-    case TYPE_I128:
-        return value <= INT128_MAX;
-
     case TYPE_U8:
         return value <= UINT8_MAX;
     case TYPE_U16:
@@ -277,9 +257,6 @@ bool integer_fits(u128 value, TypeKind kind) {
         return value <= UINT32_MAX;
     case TYPE_U64:
         return value <= UINT64_MAX;
-    case TYPE_U128:
-        return true;
-
     default:
         return false;
     }
@@ -293,8 +270,6 @@ static TypeKind integer_type(unsigned width, bool is_signed) {
         return is_signed ? TYPE_I16 : TYPE_U16;
     case 32:
         return is_signed ? TYPE_I32 : TYPE_U32;
-    case 128:
-        return is_signed ? TYPE_I128 : TYPE_U128;
     default:
         return is_signed ? TYPE_I64 : TYPE_U64;
     }
@@ -305,9 +280,7 @@ TypeKind infer_integer_type(u128 value) {
         return TYPE_I32;
     if (value <= INT64_MAX)
         return TYPE_I64;
-    if (value <= INT128_MAX)
-        return TYPE_I128;
-    return TYPE_U128;
+    return TYPE_U64;
 }
 
 TypeKind infer_unsigned_integer_type(u128 value) {
@@ -315,7 +288,7 @@ TypeKind infer_unsigned_integer_type(u128 value) {
         return TYPE_U32;
     if (value <= UINT32_MAX)
         return TYPE_U64;
-    return TYPE_U128;
+    return TYPE_U64;
 }
 
 TypeKind infer_signed_integer_type(u128 value, Pos pos) {
@@ -323,8 +296,6 @@ TypeKind infer_signed_integer_type(u128 value, Pos pos) {
         return TYPE_I32;
     if (value <= INT64_MAX)
         return TYPE_I64;
-    if (value <= INT128_MAX)
-        return TYPE_I128;
     panic("integer doesn't fit at " POS "\n", FMTPOS(&pos));
 }
 
@@ -596,6 +567,8 @@ void sa_int_lit(Allocator* alloc, AST* ast, Type* expected,
         case SIGN_ANY:
             t = infer_integer_type(v);
             break;
+        default:
+            unreachable();
         }
         auto ty = new_type(alloc, t);
         ast->type = ty;
@@ -917,9 +890,13 @@ void sa_stmt(Allocator* alloc, AST* ast, Scope* scope) {
         sa_fn_decl(alloc, ast, scope);
         break;
     case AST_RETURN:
-        sa_expr(alloc, ast->data.return_stmt.value, scope,
-                return_type(scope, ASPOS(ast)), SIGN_ANY);
-        ast->type = type_clone(alloc, ast->data.return_stmt.value->type);
+        if (ast->data.return_stmt.value != NULL) {
+            sa_expr(alloc, ast->data.return_stmt.value, scope,
+                    return_type(scope, ASPOS(ast)), SIGN_ANY);
+            ast->type = type_clone(alloc, ast->data.return_stmt.value->type);
+        } else {
+            ast->type = new_type(alloc, TYPE_VOID);
+        }
         break;
     case AST_EXPR_STMT:
         sa_expr(alloc, ast->data.expr_stmt.value, scope, NULL, SIGN_ANY);
@@ -934,12 +911,16 @@ void sa_stmt(Allocator* alloc, AST* ast, Scope* scope) {
         append_string(mangle, &v->name);
         Symbol* sym = add_symbol(scope, v->name, mangle, ASPOS(ast));
         if (v->type->kind == TYPE_INFER) {
+            assert(v->val != NULL,
+                   "cant infer variable type without initializer at " POS "\n",
+                   FMTPOS(ast));
             type_free(v->type);
             sa_expr(alloc, v->val, scope, NULL, SIGN_ANY);
             sym->type = type_clone(alloc, v->val->type);
             v->type = type_clone(alloc, sym->type);
         } else {
-            sa_expr(alloc, v->val, scope, v->type, SIGN_ANY);
+            if (v->val != NULL)
+                sa_expr(alloc, v->val, scope, v->type, SIGN_ANY);
         }
     } break;
     case AST_IF:
@@ -1005,8 +986,10 @@ void analyze(AST* ast, const char* modname, bool gen_main) {
     fn->scope->returnd_type = type_clone(alloc, return_ty);
 
     // Register generated function in the parent scope
+    String* mangle = new_string(alloc);
+    append_cstr(mangle, "main");
 
-    Symbol* generated = add_symbol(scope, fn->name, NULL, (Pos){});
+    Symbol* generated = add_symbol(scope, fn->name, mangle, (Pos){});
     generated->type = new_type(alloc, TYPE_FUNCTION);
 
     generated->type->data.function = (typeof(generated->type->data.function)){

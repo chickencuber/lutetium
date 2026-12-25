@@ -7,3 +7,5 @@
 - [ ] make printing also show if its postfix: [TASK(20261117-000114-418-n6-72f292f8)](./.tasks/20261117-000114-418-n6-72f292f8.md)  
 - [ ] change the backend to one that supports more targets: [TASK(20261119-015130-098-n6-6c9de76f)](./.tasks/20261119-015130-098-n6-6c9de76f.md)  
 - [ ] once I add alias types I need this to actually do stuff: [TASK(20261122-015827-589-n6-c460e071)](./.tasks/20261122-015827-589-n6-c460e071.md)  
+- [X] make i and u128 work and f16 and f128: [TASK(20261125-015124-441-n6-eb687e32)](./.tasks/20261125-015124-441-n6-eb687e32.md)  
+- [ ] add float literal types: [TASK(20261125-021254-730-n6-998ae36a)](./.tasks/20261125-021254-730-n6-998ae36a.md)  

@@ -17,18 +17,14 @@ void free_scope(Scope*);
     X("i16", TYPE_I16)                                                         \
     X("i32", TYPE_I32)                                                         \
     X("i64", TYPE_I64)                                                         \
-    X("i128", TYPE_I128)                                                       \
     X("u8", TYPE_U8)                                                           \
     X("u16", TYPE_U16)                                                         \
     X("u32", TYPE_U32)                                                         \
     X("u64", TYPE_U64)                                                         \
-    X("u128", TYPE_U128)                                                       \
     X("cstr", TYPE_CSTR)                                                       \
     X("bool", TYPE_BOOL)                                                       \
-    X("f16", TYPE_F16)                                                         \
     X("f32", TYPE_F32)                                                         \
-    X("f64", TYPE_F64)                                                         \
-    X("f128", TYPE_F128)
+    X("f64", TYPE_F64)
 
 #define ENUM(_, t) t,
 typedef enum TypeKind { TYPE_KIND(ENUM) } TypeKind;
